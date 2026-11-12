@@ -1,0 +1,29 @@
+# Dependencies & Virtual Environments
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Next.js build output
+.next/
+out/
+build/
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+
+# Generated audio mixes & temporary downloads
+backend/downloads/*.mp3
+backend/downloads/*.m4a
+backend/downloads/*.wav
+
+# OS & Editor files
+.DS_Store
+*.log
+npm-debug.log*
+.vercel
+*.tsbuildinfo
+

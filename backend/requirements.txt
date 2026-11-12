@@ -1,0 +1,11 @@
+fastapi==0.110.0
+uvicorn==0.28.0
+librosa>=0.10.2
+pydub==0.25.1
+groq>=1.5.0
+python-dotenv==1.0.1
+numpy==1.26.4
+soundfile==0.12.1
+setuptools<70
+requests>=2.31.0
+
