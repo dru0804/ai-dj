@@ -1,55 +1,59 @@
-// src/lib/api.ts
-
-import { Track, ChatMessage, MixResult } from "@/types";
+import { ChatAction, ChatMessage, MixMode, MixResult, Track } from "@/types";
 import { BACKEND_URL } from "./constants";
 
-export async function searchITunes(query: string, limit: number = 6): Promise<Track[]> {
+interface ITunesSong {
+  trackId: number;
+  trackName: string;
+  artistName: string;
+  previewUrl?: string;
+  artworkUrl100: string;
+}
+
+// Asking iTunes for a single song sometimes returns none, so always ask for a few.
+export async function searchITunes(query: string): Promise<Track[]> {
   const response = await fetch(
-    `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=${limit}`
+    `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=6`
   );
-  const data = await response.json();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return data.results.map((r: any) => ({
-    id: r.trackId,
-    title: r.trackName,
-    artist: r.artistName,
-    url: r.previewUrl,
-    artworkUrl: r.artworkUrl100,
-  }));
+  if (!response.ok) throw new Error("iTunes search isn't responding. Try again in a minute.");
+
+  const data: { results: ITunesSong[] } = await response.json();
+  return data.results.flatMap((song) =>
+    // Some songs have no preview, so there's nothing to mix.
+    song.previewUrl
+      ? [{
+          id: song.trackId,
+          title: song.trackName,
+          artist: song.artistName,
+          url: song.previewUrl,
+          artworkUrl: song.artworkUrl100,
+        }]
+      : []
+  );
 }
 
-export async function sendChatMessage(
-  message: string,
-  deck: Track[],
-  history: ChatMessage[]
-): Promise<{ response: string; actions: any[] }> {
-  const response = await fetch(`${BACKEND_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, deck, history }),
-  });
-  return response.json();
-}
-
-export async function generateMix(
-  urls: string[],
-  crossfade: number,
-  mode: string
-): Promise<MixResult> {
-  const response = await fetch(`${BACKEND_URL}/api/mix`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      audio_urls: urls,
-      crossfade_duration_ms: crossfade,
-      mix_mode: mode,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.detail || "Failed to connect to backend");
+async function post<T>(path: string, body: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${BACKEND_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Can't reach the backend. Is it running on port 8000?");
   }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(typeof data?.detail === "string" ? data.detail : "Something went wrong. Try again.");
+  }
+  return data;
+}
 
-  return response.json();
+export function sendChatMessage(message: string, deck: Track[], history: ChatMessage[]) {
+  return post<{ response: string; actions: ChatAction[] }>("/api/chat", { message, deck, history });
+}
+
+export function generateMix(deck: Track[], mode: MixMode) {
+  const tracks = deck.map(({ url, title, artist }) => ({ url, title, artist }));
+  return post<MixResult>("/api/mix", { tracks, mix_mode: mode });
 }

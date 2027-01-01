@@ -63,7 +63,7 @@ export default function ChatPanel({
           value={chatInput}
           onChange={(e) => onChatInputChange(e.target.value)}
           placeholder="Ask for track suggestions..."
-          className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm text-white outline-none focus:border-primary/50 transition-colors"
+          className="flex-1 min-w-0 bg-black/40 border border-white/10 rounded-xl px-4 py-2 text-sm text-white outline-none focus:border-primary/50 transition-colors"
         />
         <button
           type="submit"

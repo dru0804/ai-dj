@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "AI DJ",
-  description: "AI DJ",
+  description: "Mixes songs that fit together in tempo and key.",
 };
 
 export default function RootLayout({

@@ -1,5 +1,3 @@
-// src/types/index.ts
-
 export interface Track {
   id: number;
   title: string;
@@ -9,15 +7,40 @@ export interface Track {
 }
 
 export interface ChatMessage {
-  role: string;
+  role: "dj" | "user";
   content: string;
 }
 
+export type MixMode = "transition" | "mashup";
+
+export interface Transition {
+  score: number;
+  tempo_gap: number;
+  keys_fit: boolean;
+  problems: string[];
+}
+
+export interface MixedTrack {
+  title: string;
+  artist: string;
+  bpm: number;
+  key: string;
+  camelot: string;
+}
+
 export interface MixResult {
-  status: string;
+  status: "success" | "rejected";
   explanation: string;
-  match_score?: number;
+  match_score: number;
+  tracks: MixedTrack[];
+  transitions: Transition[];
+  bpm?: number;
   mix_path?: string;
 }
 
-export type MixMode = "transition" | "mashup";
+export type ChatAction =
+  | { type: "SET_MIX_MODE"; payload: MixMode }
+  | { type: "CLEAR_DECK" }
+  | { type: "REMOVE_TRACK"; payload: number }
+  | { type: "SEARCH_AND_ADD"; payload: string }
+  | { type: "GENERATE_MIX" };

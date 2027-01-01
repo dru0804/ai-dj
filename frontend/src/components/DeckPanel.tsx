@@ -2,6 +2,7 @@
 
 "use client";
 import React from "react";
+import { MAX_TRACKS } from "@/lib/constants";
 import { Track, MixMode } from "@/types";
 
 interface DeckPanelProps {
@@ -21,6 +22,9 @@ export default function DeckPanel({
   onSetMixMode,
   onGenerateMix,
 }: DeckPanelProps) {
+  const wrongMashupSize = mixMode === "mashup" && deck.length > 2;
+  const canMix = !isMixing && deck.length >= 2 && !wrongMashupSize;
+
   return (
     <div className="glass-panel p-8 rounded-2xl relative overflow-hidden group flex-1">
       <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
@@ -31,7 +35,7 @@ export default function DeckPanel({
           </div>
           Your Deck
         </h2>
-        <span className="text-sm text-gray-400">{deck.length} Tracks</span>
+        <span className="text-sm text-gray-400">{deck.length} of {MAX_TRACKS} songs</span>
       </div>
 
       <div className="space-y-3 min-h-[150px]">
@@ -55,6 +59,7 @@ export default function DeckPanel({
               </div>
               <button
                 onClick={() => onRemoveFromDeck(track.id)}
+                aria-label={`Remove ${track.title}`}
                 className="text-gray-500 hover:text-red-400 p-2"
               >
                 ✕
@@ -88,14 +93,17 @@ export default function DeckPanel({
           </button>
         </div>
 
+        {wrongMashupSize && (
+          <p className="text-sm text-yellow-400 text-center mb-4">A mashup plays 2 songs at once. Remove some to continue.</p>
+        )}
+
         <button
-          id="generate-mix-btn"
           onClick={onGenerateMix}
-          disabled={isMixing || deck.length < 2}
+          disabled={!canMix}
           className={`w-full py-4 rounded-xl font-bold text-lg transition-all duration-300 ${
-            isMixing || deck.length < 2
-              ? "bg-white/10 text-gray-500 cursor-not-allowed"
-              : "bg-gradient-to-r from-primary to-secondary text-white hover:scale-[1.02] active:scale-[0.98] glow-primary"
+            canMix
+              ? "bg-gradient-to-r from-primary to-secondary text-white hover:scale-[1.02] active:scale-[0.98] glow-primary"
+              : "bg-white/10 text-gray-500 cursor-not-allowed"
           }`}
         >
           {isMixing ? "Analyzing & Mixing..." : "Generate Mix"}

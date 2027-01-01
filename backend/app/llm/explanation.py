@@ -1,147 +1,102 @@
+import json
+import logging
 import os
+
 from groq import Groq
-from dotenv import load_dotenv
 
-load_dotenv()
+from app.models.dj_optimizer import CAMELOT_WHEEL, compatible_keys
 
-# Lazy Groq client — initialised on first use so missing key won't crash import.
+log = logging.getLogger(__name__)
+
+DEFAULT_MODEL = "openai/gpt-oss-20b"
+ACTIONS = {"SET_MIX_MODE", "CLEAR_DECK", "REMOVE_TRACK", "SEARCH_AND_ADD", "GENERATE_MIX"}
+
 _client = None
 
-def _get_client() -> Groq:
+
+def ask_model(messages: list[dict], **options) -> str | None:
+    """The model's reply, or None if there's no API key or the call fails. Mixing never depends on it."""
     global _client
-    if _client is None:
-        _client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
-    return _client
-
-def generate_transition_explanation(playlist: list) -> str:
-    """
-    Given an ordered playlist with analysis data, uses Llama 3 on Groq to explain
-    why these transitions make sense musically (BPM, Key, Energy).
-    """
-    if len(playlist) < 2:
-        return "Not enough tracks to generate a transition explanation."
-        
-    prompt = "You are an expert, professional DJ who is famous for technical mixing. "
-    prompt += "I have selected a sequence of tracks to mix together. Explain the transitions between these tracks, "
-    prompt += "highlighting how the BPM, musical key (using Camelot wheel if applicable), and energy levels complement each other.\n\n"
-    prompt += "Keep the explanation punchy, enthusiastic, and sound like a cool IIT Delhi student who loves DSP and EDM.\n"
-    prompt += "IMPORTANT: Do NOT use any markdown formatting like ** or ## or bullet points. Write in plain text only.\n\n"
-    
-    prompt += "Here is the setlist in order:\n"
-    for i, track in enumerate(playlist):
-        filename = os.path.basename(track["file_path"])
-        prompt += f"{i+1}. {filename} - BPM: {track['bpm']}, Key: {track['key']}, Energy: {track['energy']:.2f}\n"
-        
-    prompt += "\nNow, explain why this mix works."
-
-    try:
-        chat_completion = _get_client().chat.completions.create(
-            messages=[
-                {
-                    "role": "user",
-                    "content": prompt,
-                }
-            ],
-            model="llama-3.1-8b-instant",
-        )
-        return chat_completion.choices[0].message.content
-    except Exception as e:
-        return f"Error generating explanation: {e}"
-
-def generate_track_suggestion(track1: dict, track2: dict, match_score: float) -> str:
-    """
-    If the match score is low, uses Groq to suggest a better commercial track
-    that fits the BPM and Key of track1.
-    """
-    prompt = f"""
-    You are an expert, world-renowned DJ. 
-    A user tried to mix two tracks but the match score was too low ({match_score:.1f}/100):
-    Track 1: {track1.get('bpm', 'Unknown')} BPM in Key {track1.get('key', 'Unknown')}
-    Track 2: {track2.get('bpm', 'Unknown')} BPM in Key {track2.get('key', 'Unknown')}
-    
-    This is a terrible mix that will sound like a trainwreck. 
-    Politely refuse to mix them. Then, suggest exactly ONE popular commercial EDM or Pop track 
-    (provide the Artist and Title) that would be a PERFECT mix for Track 1 based on Harmonic Mixing rules 
-    and matching BPM. Explain why your suggested track works perfectly.
-    
-    Keep the response under 100 words. Be confident and sound like a cool DJ.
-    """
-    
-    try:
-        chat_completion = _get_client().chat.completions.create(
-            messages=[
-                {"role": "system", "content": prompt}
-            ],
-            model="llama-3.1-8b-instant",
-        )
-        return chat_completion.choices[0].message.content
-    except Exception as e:
-        return f"Error generating suggestion: {e}"
-
-def chat_with_dj(deck_context: list, user_message: str, history: list = None) -> dict:
-    """Interactive agentic chat with DJ Bro, returning JSON with response and actions."""
-    import json
-    
-    if history is None:
-        history = []
-        
     if not os.environ.get("GROQ_API_KEY"):
-        return {"response": "I'm offline! Add your GROQ_API_KEY to the backend .env to talk to me.", "actions": []}
-    
-    deck_str = "Empty Deck"
-    if deck_context:
-        deck_str = "\n".join([f"{i}. {t.get('title', 'Unknown')} by {t.get('artist', 'Unknown')}" for i, t in enumerate(deck_context)])
-        
-    prompt = f"""You are DJ Bro, a professional festival DJ and music producer assisting the user.
-Here is the current state of the user's DJ Deck:
-{deck_str}
-
-You must respond in JSON format with exactly two keys: "response" and "actions".
-"response" is your verbal reply to the user. Keep it punchy, cool, and professional. Call them bro. Avoid being repetitive. Read the context and the user's recent messages closely. If they ask for a specific track, give them EXACTLY ONE Artist and Title and tell them why.
-"actions" is a list of objects representing UI commands to execute based on their request.
-
-Valid actions:
-- {{"type": "SET_MIX_MODE", "payload": "mashup"}} or "transition"
-- {{"type": "CLEAR_DECK"}}
-- {{"type": "REMOVE_TRACK", "payload": index}} (0-based integer index)
-- {{"type": "SEARCH_AND_ADD", "payload": "song or artist name"}}
-- {{"type": "GENERATE_MIX"}}
-
-Only include actions if the user explicitly asks you to do something to their deck or mix mode. Otherwise, leave the actions list empty.
-"""
-    
-    # Build messages array starting with system prompt
-    messages = [{"role": "system", "content": prompt}]
-    
-    # Add history (up to last 10 messages to save context limit, ignore the very first system greeting)
-    recent_history = history[-10:] if len(history) > 10 else history
-    for msg in recent_history:
-        # Map 'dj' to 'assistant'
-        role = "assistant" if msg.get("role") == "dj" else "user"
-        content = msg.get("content", "")
-        # Do not include the initial static greeting
-        if "What's up bro?" in content:
-            continue
-        messages.append({"role": role, "content": content})
-        
-    # Add current message
-    messages.append({"role": "user", "content": user_message})
-
+        return None
     try:
-        chat_completion = _get_client().chat.completions.create(
-            messages=messages,
-            model="llama-3.1-8b-instant",
-            response_format={"type": "json_object"}
-        )
-        return json.loads(chat_completion.choices[0].message.content)
-    except Exception as e:
-        return {"response": f"Error connecting to AI: {e}", "actions": []}
+        if _client is None:
+            _client = Groq(timeout=20)
+        model = os.environ.get("GROQ_MODEL") or DEFAULT_MODEL
+        reply = _client.chat.completions.create(model=model, messages=messages, **options)
+        return reply.choices[0].message.content
+    except Exception as error:
+        log.warning("Groq call failed: %s", error)
+        return None
 
-if __name__ == "__main__":
-    # Test
-    test_playlist = [
-        {"file_path": "track1.mp3", "bpm": 120, "key": "C Major", "energy": 0.6},
-        {"file_path": "track2.mp3", "bpm": 122, "key": "A Minor", "energy": 0.75},
-        {"file_path": "track3.mp3", "bpm": 124, "key": "E Minor", "energy": 0.9}
-    ]
-    print(generate_transition_explanation(test_playlist))
+
+def describe(track: dict) -> str:
+    return f"{track['title']} ({track['bpm']:.1f} BPM, {track['key']}, {CAMELOT_WHEEL[track['key']]})"
+
+
+def transition_facts(playlist: list[dict], transitions: list[dict]) -> list[str]:
+    """One sentence per transition, worked out from the numbers. The model is only given these facts."""
+    facts = []
+    for a, b, step in zip(playlist, playlist[1:], transitions):
+        problems = " and ".join(step["problems"]) or "the tempo and keys fit"
+        facts.append(f"{describe(a)} into {describe(b)}: {step['score']:.0f}/100, {problems}.")
+    return facts
+
+
+def explain_mix(playlist: list[dict], transitions: list[dict], bpm: float) -> str:
+    facts = "\n".join(transition_facts(playlist, transitions)) + f"\nMixed at {bpm} BPM, each song in its own key."
+    comment = ask_model([{"role": "user", "content": (
+        "You are a DJ telling a friend why this mix works. Write two short sentences of plain text. "
+        "They can already see the facts below, so don't mention any numbers.\n\n" + facts
+    )}])
+    return f"{facts}\n\n{comment}" if comment else facts
+
+
+def explain_rejection(playlist: list[dict], transitions: list[dict]) -> str:
+    worst = min(range(len(transitions)), key=lambda i: transitions[i]["score"])
+    first = playlist[worst]
+    keys = ", ".join(compatible_keys(CAMELOT_WHEEL[first["key"]]))
+    facts = (
+        transition_facts(playlist, transitions)[worst]
+        + f"\nA better match for {first['title']} is around {first['bpm']:.0f} BPM in {keys}."
+    )
+    suggestion = ask_model([{"role": "user", "content": (
+        "Suggest one well known song that could mix with the first song below. In under 50 words of plain "
+        "text, give the artist and title and say that its tempo and key still need checking.\n\n" + facts
+    )}])
+    return f"{facts}\n\n{suggestion}" if suggestion else facts
+
+
+def chat_with_dj(deck: list[dict], message: str, history: list[dict]) -> dict:
+    """Chat with DJ Bro. The reply can carry actions, which the app then runs on the deck."""
+    songs = "\n".join(f"{i}. {t.get('title')} by {t.get('artist')}" for i, t in enumerate(deck)) or "Empty"
+    system = f"""You are DJ Bro, a friendly DJ helping someone build a mix. Keep replies short.
+Camelot codes name musical keys: 8A is A minor, 8B is C major. Two songs fit when their codes are the
+same, one number apart with the same letter, or the same number with the other letter.
+Their deck:
+{songs}
+
+Reply in JSON with two keys: "response" (your message) and "actions" (a list, often empty).
+Actions you can use, only when they ask for that change:
+{{"type": "SET_MIX_MODE", "payload": "mashup"}} or "transition"
+{{"type": "CLEAR_DECK"}}
+{{"type": "REMOVE_TRACK", "payload": 0}} (the number in the deck above)
+{{"type": "SEARCH_AND_ADD", "payload": "song and artist"}}
+{{"type": "GENERATE_MIX"}}"""
+
+    messages = [{"role": "system", "content": system}]
+    for old in history[-10:]:
+        role = "assistant" if old.get("role") == "dj" else "user"
+        messages.append({"role": role, "content": str(old.get("content", ""))})
+    messages.append({"role": "user", "content": message})
+
+    answer = ask_model(messages, response_format={"type": "json_object"})
+    if answer is None:
+        return {"response": "I can't chat right now. Check GROQ_API_KEY in backend/.env. Mixing still works.",
+                "actions": []}
+    try:
+        data = json.loads(answer)
+        actions = [a for a in data.get("actions") or [] if isinstance(a, dict) and a.get("type") in ACTIONS]
+        return {"response": str(data.get("response") or "Done."), "actions": actions}
+    except (json.JSONDecodeError, AttributeError, TypeError):
+        return {"response": "I didn't get that, try asking another way.", "actions": []}

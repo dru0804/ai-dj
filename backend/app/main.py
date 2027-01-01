@@ -1,132 +1,111 @@
+import logging
+import os
+import tempfile
+import uuid
+from typing import Literal
+
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import List, Optional
-import os
-import uvicorn
-from dotenv import load_dotenv
 
-# Load env variables (like GROQ_API_KEY)
-load_dotenv()
-
-from app.services.downloader import download_audio_from_url
-from app.services.utils import DOWNLOAD_DIR, ensure_dir
 from app.audio_processing.analyzer import analyze_audio
-from app.models.dj_optimizer import optimize_playlist_order, calculate_transition_score
-from app.llm.explanation import generate_transition_explanation, generate_track_suggestion, chat_with_dj
-from app.audio_processing.transition import create_mix
+from app.audio_processing.mixer import create_mix
+from app.llm.explanation import chat_with_dj, explain_mix, explain_rejection
+from app.models.dj_optimizer import CAMELOT_WHEEL, MIN_SCORE, best_order, score_transition
+from app.services.downloader import download_preview
+from app.services.utils import DOWNLOAD_DIR, delete_old_mixes
 
-app = FastAPI(
-    title="AI DJ API",
-    description="Backend API for the AI DJ app.",
-    version="1.0.0"
-)
+load_dotenv()
+log = logging.getLogger(__name__)
 
-# Serve downloads directory statically
-ensure_dir(DOWNLOAD_DIR)
+MAX_TRACKS = 6
+
+app = FastAPI(title="AI DJ API")
+
+os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 app.mount("/downloads", StaticFiles(directory=DOWNLOAD_DIR), name="downloads")
 
-# Enable CORS for the Next.js frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # In production, replace with frontend URL
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=os.environ.get("FRONTEND_URL", "http://localhost:4040,http://127.0.0.1:4040").split(","),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
+
+class TrackIn(BaseModel):
+    url: str
+    title: str
+    artist: str
+
+
 class MixRequest(BaseModel):
-    audio_urls: List[str]
-    crossfade_duration_ms: int = 4000
-    mix_mode: str = "transition"
+    tracks: list[TrackIn]
+    mix_mode: Literal["transition", "mashup"] = "transition"
+
 
 class ChatRequest(BaseModel):
     message: str
-    deck: List[dict] = []
-    history: List[dict] = []
+    deck: list[dict] = []
+    history: list[dict] = []
+
 
 @app.get("/")
 def read_root():
-    return {"status": "AI DJ Backend is running", "message": "Let's mix!"}
+    return {"status": "ok"}
+
 
 @app.post("/api/chat")
-def chat_endpoint(req: ChatRequest):
-    return chat_with_dj(req.deck, req.message, req.history)
+def chat(request: ChatRequest):
+    return chat_with_dj(request.deck, request.message, request.history)
+
 
 @app.post("/api/mix")
-def generate_dj_mix(request: MixRequest):
-    """
-    End-to-end pipeline:
-    1. Downloads raw audio from URLs
-    2. Analyzes BPM, Key, Energy
-    3. Optimizes order for harmonic mixing
-    4. Mixes them together with crossfades
-    5. Generates LLM explanation
-    """
-    if len(request.audio_urls) < 2:
-        raise HTTPException(status_code=400, detail="Need at least 2 tracks to mix.")
-        
-    try:
-        # 1. Download
-        downloaded_files = []
-        for i, url in enumerate(request.audio_urls):
-            print(f"Downloading {url}...")
-            path = download_audio_from_url(url, f"track_{i}")
-            downloaded_files.append(path)
-            
-        # 2. Analyze
-        analyzed_tracks = []
-        for file_path in downloaded_files:
-            print(f"Analyzing {file_path}...")
-            data = analyze_audio(file_path)
-            analyzed_tracks.append(data)
-            
-        # 3. Optimize Order
-        print("Optimizing playlist order...")
-        optimized_playlist = optimize_playlist_order(analyzed_tracks)
-        
-        # Calculate match score between first two tracks
-        match_score = 100.0
-        if len(optimized_playlist) >= 2:
-            match_score = calculate_transition_score(optimized_playlist[0], optimized_playlist[1])
-            
-        print(f"Match Score: {match_score:.1f}/100")
-        
-        # AI Set Curator Rejection
-        if match_score < 60:
-            print("Score too low! AI is rejecting the mix and suggesting an alternative...")
-            suggestion = generate_track_suggestion(optimized_playlist[0], optimized_playlist[1], match_score)
-            return {
-                "status": "rejected",
-                "match_score": match_score,
-                "explanation": suggestion,
-                "playlist_order": optimized_playlist
-            }
-        
-        # 4. Generate Mix (Only if score >= 60)
-        output_mix_path = os.path.join(DOWNLOAD_DIR, "final_mix.mp3")
-        print(f"Creating audio mix with advanced DSP in {request.mix_mode.upper()} mode...")
-        final_mix = create_mix(optimized_playlist, output_mix_path, request.crossfade_duration_ms, request.mix_mode)
-        
-        # 5. Explain
-        print("Generating DJ explanation...")
-        explanation = generate_transition_explanation(optimized_playlist)
-        
-        # Return URL instead of local path
-        filename = os.path.basename(final_mix)
-        mix_url = f"http://127.0.0.1:8000/downloads/{filename}"
-        
-        return {
-            "status": "success",
-            "mix_path": mix_url,
-            "match_score": match_score,
-            "explanation": explanation,
-            "playlist_order": optimized_playlist
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+def mix(request: MixRequest):
+    """Downloads the previews, analyzes them, picks an order, and mixes them if every step fits."""
+    if not 2 <= len(request.tracks) <= MAX_TRACKS:
+        raise HTTPException(400, f"Add between 2 and {MAX_TRACKS} songs.")
+    if request.mix_mode == "mashup" and len(request.tracks) != 2:
+        raise HTTPException(400, "A mashup needs exactly 2 songs.")
 
-if __name__ == "__main__":
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            tracks = []
+            for i, track in enumerate(request.tracks):
+                path = os.path.join(folder, str(i))
+                download_preview(track.url, path)
+                tracks.append({**analyze_audio(path), "title": track.title, "artist": track.artist})
+
+            # In a mashup both songs play together, so the first one in the deck stays the lead.
+            playlist = tracks if request.mix_mode == "mashup" else best_order(tracks)
+            transitions = [score_transition(a, b) for a, b in zip(playlist, playlist[1:])]
+            score = min(t["score"] for t in transitions)
+            result = {
+                "match_score": score,
+                "tracks": [
+                    {"title": t["title"], "artist": t["artist"], "bpm": t["bpm"], "key": t["key"],
+                     "camelot": CAMELOT_WHEEL[t["key"]]}
+                    for t in playlist
+                ],
+                "transitions": transitions,
+            }
+            if score < MIN_SCORE:
+                return {**result, "status": "rejected", "explanation": explain_rejection(playlist, transitions)}
+
+            delete_old_mixes()
+            name = f"mix_{uuid.uuid4().hex}.mp3"
+            bpm = create_mix(playlist, os.path.join(DOWNLOAD_DIR, name), request.mix_mode)
+            return {
+                **result,
+                "status": "success",
+                "bpm": bpm,
+                "mix_path": f"/downloads/{name}",
+                "explanation": explain_mix(playlist, transitions, bpm),
+            }
+    except ValueError as error:  # something wrong with a song, worded for the user
+        raise HTTPException(400, str(error)) from error
+    except Exception as error:
+        log.exception("Mix failed")
+        raise HTTPException(500, "Something went wrong while mixing. Try again.") from error

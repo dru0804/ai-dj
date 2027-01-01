@@ -15,16 +15,19 @@ export default function SearchPanel({ onAddToDeck, playingTrackId, onTogglePlay 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     setIsSearching(true);
+    setMessage(null);
     try {
       const tracks = await searchITunes(searchQuery);
       setSearchResults(tracks);
-    } catch (err) {
-      console.error(err);
+      if (tracks.length === 0) setMessage("No songs found. Try another search.");
+    } catch {
+      setMessage("iTunes search isn't responding. Try again in a minute.");
     } finally {
       setIsSearching(false);
     }
@@ -36,7 +39,7 @@ export default function SearchPanel({ onAddToDeck, playingTrackId, onTogglePlay 
         <input
           type="text"
           placeholder="Search for an artist or song..."
-          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-primary/50 transition-colors"
+          className="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-primary/50 transition-colors"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -49,6 +52,8 @@ export default function SearchPanel({ onAddToDeck, playingTrackId, onTogglePlay 
         </button>
       </form>
 
+      {message && <p className="mt-4 text-sm text-gray-400">{message}</p>}
+
       {searchResults.length > 0 && (
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {searchResults.map((track) => (
@@ -57,7 +62,9 @@ export default function SearchPanel({ onAddToDeck, playingTrackId, onTogglePlay 
               className="p-3 rounded-xl bg-black/40 border border-white/5 hover:border-primary/50 transition-all flex flex-col gap-3 group"
             >
               <div className="flex items-center gap-3">
-                <div
+                <button
+                  type="button"
+                  aria-label={`${playingTrackId === track.id ? "Pause" : "Play"} ${track.title}`}
                   className="relative cursor-pointer group/img shrink-0"
                   onClick={() => onTogglePlay(track)}
                 >
@@ -75,7 +82,7 @@ export default function SearchPanel({ onAddToDeck, playingTrackId, onTogglePlay 
                   >
                     {playingTrackId === track.id ? "⏸" : "▶"}
                   </div>
-                </div>
+                </button>
                 <div className="flex-1 min-w-0">
                   <h3 className="font-semibold text-sm truncate text-white">{track.title}</h3>
                   <p className="text-xs text-gray-400 truncate">{track.artist}</p>
@@ -83,7 +90,7 @@ export default function SearchPanel({ onAddToDeck, playingTrackId, onTogglePlay 
                 <button
                   onClick={() => onAddToDeck(track)}
                   className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-lg hover:bg-primary text-white transition-colors cursor-pointer shadow-sm"
-                  title="Add to Deck"
+                  aria-label={`Add ${track.title} to the deck`}
                 >
                   +
                 </button>

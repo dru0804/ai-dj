@@ -1,66 +1,62 @@
-// src/hooks/useChat.ts
-
 import { useState } from "react";
-import { Track, ChatMessage, MixMode } from "@/types";
-import { sendChatMessage, searchITunes } from "@/lib/api";
+import { searchITunes, sendChatMessage } from "@/lib/api";
+import { withTrack } from "@/lib/deck";
+import { ChatAction, ChatMessage, MixMode, Track } from "@/types";
 
 interface UseChatParams {
   deck: Track[];
-  setDeck: React.Dispatch<React.SetStateAction<Track[]>>;
-  setMixMode: React.Dispatch<React.SetStateAction<MixMode>>;
+  mixMode: MixMode;
+  setDeck: (deck: Track[]) => void;
+  setMixMode: (mode: MixMode) => void;
+  onMix: (deck: Track[], mode: MixMode) => void;
 }
 
-export function useChat({ deck, setDeck, setMixMode }: UseChatParams) {
+export function useChat({ deck, mixMode, setDeck, setMixMode, onMix }: UseChatParams) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    { role: "dj", content: "What's up bro? Tell me what to add to your deck or ask for mix advice!" },
+    { role: "dj", content: "Hey! Tell me what to put on your deck, or ask me for mixing advice." },
   ]);
   const [chatInput, setChatInput] = useState("");
   const [isChatting, setIsChatting] = useState(false);
 
+  const say = (message: ChatMessage) => setChatMessages((prev) => [...prev, message]);
+
+  // Each action works on the deck the one before it left, so "add these two and mix them" works.
+  const runActions = async (actions: ChatAction[]) => {
+    let nextDeck = deck;
+    let nextMode = mixMode;
+    for (const action of actions) {
+      if (action.type === "SET_MIX_MODE" && ["transition", "mashup"].includes(action.payload)) {
+        nextMode = action.payload;
+        setMixMode(nextMode);
+      } else if (action.type === "CLEAR_DECK") {
+        nextDeck = [];
+      } else if (action.type === "REMOVE_TRACK") {
+        nextDeck = nextDeck.filter((_, i) => i !== Number(action.payload));
+      } else if (action.type === "SEARCH_AND_ADD") {
+        const [song] = await searchITunes(action.payload);
+        if (song) nextDeck = withTrack(nextDeck, song);
+        else say({ role: "dj", content: `I couldn't find a preview for "${action.payload}".` });
+      } else if (action.type === "GENERATE_MIX") {
+        onMix(nextDeck, nextMode);
+      }
+      setDeck(nextDeck);
+    }
+  };
+
   const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim() || isChatting) return;
+    const text = chatInput.trim();
+    if (!text || isChatting) return;
 
-    const userText = chatInput;
-    setChatMessages((prev) => [...prev, { role: "user", content: userText }]);
+    say({ role: "user", content: text });
     setChatInput("");
     setIsChatting(true);
-
     try {
-      const data = await sendChatMessage(userText, deck, chatMessages);
-      setChatMessages((prev) => [...prev, { role: "dj", content: data.response }]);
-
-      // Execute Agentic Actions
-      if (data.actions && Array.isArray(data.actions)) {
-        for (const action of data.actions) {
-          if (action.type === "SET_MIX_MODE") {
-            setMixMode(action.payload);
-          } else if (action.type === "CLEAR_DECK") {
-            setDeck([]);
-          } else if (action.type === "REMOVE_TRACK") {
-            setDeck((prev) => prev.filter((_, i) => i !== action.payload));
-          } else if (action.type === "SEARCH_AND_ADD") {
-            const results = await searchITunes(action.payload, 1);
-            if (results.length > 0) {
-              const newTrack = results[0];
-              setDeck((prev) => {
-                if (!prev.find((t) => t.id === newTrack.id)) return [...prev, newTrack];
-                return prev;
-              });
-            }
-          } else if (action.type === "GENERATE_MIX") {
-            setTimeout(() => {
-              const btn = document.getElementById("generate-mix-btn");
-              if (btn && !btn.hasAttribute("disabled")) btn.click();
-            }, 1000);
-          }
-        }
-      }
-    } catch {
-      setChatMessages((prev) => [
-        ...prev,
-        { role: "dj", content: "Error connecting to AI backend." },
-      ]);
+      const { response, actions } = await sendChatMessage(text, deck, chatMessages.slice(1));
+      say({ role: "dj", content: response });
+      await runActions(actions);
+    } catch (err) {
+      say({ role: "dj", content: err instanceof Error ? err.message : "Something went wrong. Try again." });
     } finally {
       setIsChatting(false);
     }

@@ -1,28 +1,29 @@
-import os
+from urllib.parse import urlparse
+
 import requests
-from typing import Optional
-import uuid
 
-from app.services.utils import DOWNLOAD_DIR, ensure_dir
+ALLOWED_HOSTS = (".itunes.apple.com", ".mzstatic.com")
+MAX_BYTES = 20 * 1024 * 1024
 
 
-def download_audio_from_url(url: str, output_filename: Optional[str] = None) -> str:
+def download_preview(url: str, path: str) -> None:
     """
-    Downloads a raw audio file (e.g., .mp3, .wav) from a direct HTTP URL.
+    Saves an iTunes preview to path.
+
+    The URL comes from the browser, so only Apple's preview hosts are allowed. Otherwise anyone could
+    make this server fetch any address, including ones on its own network.
     """
-    ensure_dir(DOWNLOAD_DIR)
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not (parsed.hostname or "").endswith(ALLOWED_HOSTS):
+        raise ValueError("Only iTunes preview links can be mixed.")
 
-    if not output_filename:
-        output_filename = f"track_{uuid.uuid4().hex[:8]}"
-
-    final_path = os.path.join(DOWNLOAD_DIR, f"{output_filename}.mp3")
-
-    print(f"Downloading from {url} to {final_path}...")
-    response = requests.get(url, stream=True)
-    response.raise_for_status()
-
-    with open(final_path, 'wb') as f:
-        for chunk in response.iter_content(chunk_size=8192):
-            f.write(chunk)
-
-    return final_path
+    with requests.get(url, stream=True, timeout=10, allow_redirects=False) as response:
+        if response.status_code != 200:
+            raise ValueError("Couldn't download one of the previews. Try another song.")
+        size = 0
+        with open(path, "wb") as f:
+            for chunk in response.iter_content(chunk_size=65536):
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    raise ValueError("That preview is too large.")
+                f.write(chunk)

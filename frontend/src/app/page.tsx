@@ -17,11 +17,13 @@ export default function Home() {
 
   const { deck, setDeck, addToDeck, removeFromDeck } = useDeck();
   const { playingTrackId, setPlayingTrackId, audioRef, togglePlay } = useAudioPlayer();
-  const { isMixing, mixResult, error, handleGenerateMix } = useMixEngine(deck, mixMode);
+  const { isMixing, mixResult, error, mix } = useMixEngine();
   const { chatMessages, chatInput, setChatInput, isChatting, handleSendChat } = useChat({
     deck,
+    mixMode,
     setDeck,
     setMixMode,
+    onMix: mix,
   });
 
   return (
@@ -42,7 +44,7 @@ export default function Home() {
         </header>
 
         {error && (
-          <div className="mb-8 p-4 bg-red-500/10 border border-red-500/50 rounded-xl text-red-400 text-center glass-panel">
+          <div role="alert" className="mb-8 p-4 bg-red-500/10 border border-red-500/50 rounded-xl text-red-400 text-center glass-panel">
             {error}
           </div>
         )}
@@ -61,7 +63,7 @@ export default function Home() {
               isMixing={isMixing}
               onRemoveFromDeck={removeFromDeck}
               onSetMixMode={setMixMode}
-              onGenerateMix={handleGenerateMix}
+              onGenerateMix={() => mix(deck, mixMode)}
             />
           </section>
 

@@ -2,6 +2,7 @@
 
 "use client";
 import React from "react";
+import { BACKEND_URL } from "@/lib/constants";
 import { MixResult } from "@/types";
 
 interface AnalysisPanelProps {
@@ -17,7 +18,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
         <div className="w-8 h-8 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
           2
         </div>
-        AI Analysis
+        Analysis
       </h2>
 
       {isMixing && (
@@ -30,10 +31,10 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
             />
           </div>
           <div className="text-center space-y-2">
-            <p className="text-lg font-semibold text-white">Digital Signal Processing Active</p>
+            <p className="text-lg font-semibold text-white">Making your mix</p>
             <p>Estimating tempo and key...</p>
-            <p>Mapping to Camelot Wheel...</p>
-            <p>Generating Groq Explanations...</p>
+            <p>Checking that the keys fit...</p>
+            <p>Lining up the beats...</p>
           </div>
         </div>
       )}
@@ -48,8 +49,8 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
       {!isMixing && mixResult && (
         <div className="flex-1 flex flex-col gap-6 animate-fade-in">
           {/* Match Score Badge */}
-          {mixResult.match_score !== undefined && (
-            <div className="flex items-center gap-3 bg-black/40 p-4 rounded-xl border border-white/5">
+          <div className="bg-black/40 p-4 rounded-xl border border-white/5 flex flex-col gap-4">
+            <div className="flex items-center gap-3">
               <div
                 className={`text-2xl font-bold ${
                   mixResult.match_score >= 80
@@ -63,10 +64,23 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
               </div>
               <div>
                 <p className="font-semibold text-sm text-white">Match Compatibility</p>
-                <p className="text-xs text-gray-400">Based on BPM &amp; Harmonic Key</p>
+                <p className="text-xs text-gray-400">
+                  {mixResult.transitions.length > 1 ? "The weakest transition" : "Based on tempo, key and energy"}
+                </p>
               </div>
             </div>
-          )}
+            <ol className="text-sm space-y-1">
+              {mixResult.tracks.map((track, i) => (
+                <li key={i} className="flex justify-between gap-4">
+                  <span className="truncate text-gray-200">{i + 1}. {track.title}</span>
+                  <span className="shrink-0 font-mono text-xs text-gray-400 leading-5">
+                    {track.bpm.toFixed(1)} BPM, {track.camelot}
+                    {i > 0 && `, ${mixResult.transitions[i - 1].score.toFixed(0)}%`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
 
           <div className="bg-black/40 rounded-xl p-5 border border-white/5 font-mono text-sm flex-1 overflow-y-auto">
             <div className="flex gap-2 mb-4 sticky top-0 bg-black/40 pb-2 backdrop-blur-md">
@@ -75,7 +89,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
               <div className="w-3 h-3 rounded-full bg-green-500/80" />
             </div>
             <div className="text-green-400 mb-2">
-              DJ_BOT@Llama3 ~ %{" "}
+              DJ_BOT ~ %{" "}
               {mixResult.status === "rejected" ? "curator_mode --suggest" : "mix_analyzer --verbose"}
             </div>
             <div className="text-gray-300 leading-relaxed whitespace-pre-wrap">{mixResult.explanation}</div>
@@ -85,7 +99,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
             <div className="mt-auto pt-6 border-t border-white/10">
               <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-center">
                 <p className="font-bold mb-1">Mix Rejected</p>
-                <p className="text-sm">These tracks are too far apart in tempo or key. Try the AI&apos;s suggested track instead!</p>
+                <p className="text-sm">Song suggestions come from an AI model, so check their tempo and key.</p>
               </div>
             </div>
           ) : (
@@ -99,14 +113,14 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
                     </div>
                     <div>
                       <p className="font-semibold text-sm">Automated DJ Mix</p>
-                      <p className="text-xs text-gray-400">Based on tempo, key and energy</p>
+                      <p className="text-xs text-gray-400">{mixResult.bpm} BPM, beats lined up, original keys kept</p>
                     </div>
                   </div>
                 </div>
                 <audio
                   controls
                   className="w-full h-10 rounded-lg outline-none [&::-webkit-media-controls-panel]:bg-white/10 [&::-webkit-media-controls-panel]:text-white"
-                  src={mixResult.mix_path}
+                  src={`${BACKEND_URL}${mixResult.mix_path}`}
                 >
                   Your browser does not support the audio element.
                 </audio>

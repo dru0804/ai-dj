@@ -1,35 +1,25 @@
-// src/hooks/useMixEngine.ts
-
 import { useState } from "react";
-import { MixResult, MixMode } from "@/types";
 import { generateMix } from "@/lib/api";
+import { MixMode, MixResult, Track } from "@/types";
 
-export function useMixEngine(deck: { url: string }[], mixMode: MixMode) {
+export function useMixEngine() {
   const [isMixing, setIsMixing] = useState(false);
   const [mixResult, setMixResult] = useState<MixResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleGenerateMix = async () => {
-    if (deck.length < 2) {
-      setError("Please add at least 2 tracks to your deck to mix.");
-      return;
-    }
+  // The deck and mode are passed in, so DJ Bro can mix the deck it just changed.
+  const mix = async (deck: Track[], mode: MixMode) => {
     setError(null);
-    setIsMixing(true);
     setMixResult(null);
-
-    const urls = deck.map((t) => t.url);
-
+    setIsMixing(true);
     try {
-      const data = await generateMix(urls, 4000, mixMode);
-      setMixResult(data);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
-      setError(message);
+      setMixResult(await generateMix(deck, mode));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {
       setIsMixing(false);
     }
   };
 
-  return { isMixing, mixResult, error, setError, handleGenerateMix };
+  return { isMixing, mixResult, error, mix };
 }
