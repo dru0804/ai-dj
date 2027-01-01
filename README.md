@@ -69,6 +69,11 @@ the 4-second riser sweeps into the 15.0s mark, track_1 hits its RMS energy peak 
 seamless drop!
 ```
 
+> **Known issue:** the "zero harmonic clash" line above is wrong for this pair. Changing speed also
+> changes pitch: meeting at 143.7 BPM moves track_0 up about half a semitone and track_1 down about
+> half, so they end up about a semitone apart. The match score uses the original keys, so it doesn't
+> catch this yet.
+
 ### Curator Rejection (`Score < 60`)
 
 ```text

@@ -13,6 +13,7 @@ CAMELOT_WHEEL = {
     "E Major": "12B", "C# Minor": "12A",
     # Equivalents (enharmonics) for matching
     "C# Major": "3B", "Gb Major": "2B", "D# Major": "5B",
+    "G# Major": "4B", "A# Major": "6B",
     "Ab Minor": "1A", "A# Minor": "3A", "Eb Minor": "2A"
 }
 
