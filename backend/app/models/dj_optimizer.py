@@ -69,7 +69,7 @@ def calculate_transition_score(track1: dict, track2: dict) -> float:
         if is_camelot_compatible(cam1, cam2):
             score += 10 # Bonus for harmonic mixing
         else:
-            score -= 20 # Penalty for clashing keys
+            score -= 45 # Clashing keys: enough to fall below the 60 cutoff on its own
             
     # 3. Energy Flow (prefer slight increases or keeping it steady)
     # Energy difference: if track2 is much lower energy than track1, it might kill the vibe,

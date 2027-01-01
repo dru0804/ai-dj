@@ -31,7 +31,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
           </div>
           <div className="text-center space-y-2">
             <p className="text-lg font-semibold text-white">Digital Signal Processing Active</p>
-            <p>Calculating BPMs &amp; Phase Alignment...</p>
+            <p>Estimating tempo and key...</p>
             <p>Mapping to Camelot Wheel...</p>
             <p>Generating Groq Explanations...</p>
           </div>
@@ -85,7 +85,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
             <div className="mt-auto pt-6 border-t border-white/10">
               <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-center">
                 <p className="font-bold mb-1">Mix Rejected</p>
-                <p className="text-sm">The harmonic clash was too severe. Try the AI&apos;s suggested track instead!</p>
+                <p className="text-sm">These tracks are too far apart in tempo or key. Try the AI&apos;s suggested track instead!</p>
               </div>
             </div>
           ) : (
@@ -99,7 +99,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
                     </div>
                     <div>
                       <p className="font-semibold text-sm">Automated DJ Mix</p>
-                      <p className="text-xs text-gray-400">Beatmatched &amp; Pitch-Shifted</p>
+                      <p className="text-xs text-gray-400">Based on tempo, key and energy</p>
                     </div>
                   </div>
                 </div>

@@ -36,8 +36,8 @@ export default function Home() {
             <span className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">AI</span> DJ
           </h1>
           <p className="text-lg md:text-xl text-gray-400 font-light max-w-2xl mx-auto">
-            Search for real commercial tracks below. The AI will mathematically calculate the perfect harmonic
-            transition and crossfade them!
+            Search for real songs below. AI DJ compares their tempo, key and energy, then mixes them if they
+            fit.
           </p>
         </header>
 

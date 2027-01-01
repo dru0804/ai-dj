@@ -21,7 +21,7 @@ When you add two songs to your deck and hit **Generate Mix**, here is what happe
    - **Energy & Drop Detection**: Calculates frame-level RMS energy to measure overall loudness and pinpoint the exact millisecond of the biggest beat drop.
 3. **Camelot Wheel Scoring**:
    - Converts each track's key into Camelot notation (`1A`–`12B`, e.g., `A Minor` → `8A`, `C Major` → `8B`).
-   - Scores the pair out of `100` based on BPM difference (gentle penalty up to 8% difference, steep penalty past 8%), key compatibility (same key, ±1 step on the wheel, or relative major/minor), and energy flow.
+   - Scores the pair out of `100` based on BPM difference (gentle penalty up to 8% difference, steep penalty past 8%), key compatibility (same key, ±1 step on the wheel, or relative major/minor), and energy flow. Clashing keys cost 45 points, so a key clash is rejected even when the tempos match.
    - **Curator Gate (`Score < 60`)**: If the score drops below 60, the backend skips rendering a trainwreck mix and asks Llama 3.1 to recommend a real song that matches Track 1's BPM and Camelot key.
 4. **Audio Mixing (`pydub`)**:
    - Instead of using a phase vocoder (which makes full songs sound metallic and watery), both tracks are speed-shifted like a vinyl turntable to meet at their midway BPM.
@@ -76,18 +76,15 @@ seamless drop!
 
 ### Curator Rejection (`Score < 60`)
 
-```text
-DJ_BOT@Llama3 ~ % curator_mode --suggest
+Scores from `calculate_transition_score` for a few pairs at the same energy. Anything under 60 is not
+mixed, and Llama suggests another song instead.
 
-Match Compatibility: 42% (Mix Rejected)
-
-Whoa bro, step away from the crossfader! Mixing a 92 BPM track in F# Minor (11A) directly into a
-128 BPM track in C Major (8B) is a 39% tempo jump with a tritone harmonic clash—that is going to
-sound like a complete trainwreck.
-
-Instead, try "Wake Me Up" by Avicii (124 BPM, F# Minor / 11A) so your phrasing and harmonics lock
-in clean!
-```
+| Track 1 | Track 2 | Score | Result |
+|---|---|---|---|
+| 124 BPM, A Minor (8A) | 126 BPM, C Major (8B) | 100 | Mixed |
+| 124 BPM, A Minor (8A) | 126 BPM, F# Major (2B) | 53.4 | Rejected: keys clash |
+| 100 BPM, A Minor (8A) | 120 BPM, A Minor (8A) | 50 | Rejected: tempo too far apart |
+| 92 BPM, F# Minor (11A) | 128 BPM, C Major (8B) | 0 | Rejected: both |
 
 ### DJ Bro Chat Actions
 

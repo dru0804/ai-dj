@@ -4,7 +4,9 @@ librosa>=0.10.2
 pydub==0.25.1
 groq>=1.5.0
 python-dotenv==1.0.1
-numpy==1.26.4
+numpy==1.26.4; python_version < "3.13"
+numpy>=2.1; python_version >= "3.13"
+audioop-lts>=0.2.1; python_version >= "3.13"
 soundfile==0.12.1
 setuptools<70
 requests>=2.31.0
