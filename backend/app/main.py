@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from app.audio_processing.analyzer import analyze_audio
 from app.audio_processing.mixer import create_mix
 from app.llm.explanation import chat_with_dj, explain_mix, explain_rejection
-from app.models.dj_optimizer import CAMELOT_WHEEL, MIN_SCORE, best_order, score_transition
+from app.models.dj_optimizer import CAMELOT_WHEEL, MIN_SCORE, best_order, key_shift, score_transition, transpose
 from app.services.downloader import download_preview
 from app.services.utils import DOWNLOAD_DIR, delete_old_mixes
 
@@ -44,6 +44,7 @@ class TrackIn(BaseModel):
 class MixRequest(BaseModel):
     tracks: list[TrackIn]
     mix_mode: Literal["transition", "mashup"] = "transition"
+    anyway: bool = False  # mix even if the score is too low, moving keys so they fit
 
 
 class ChatRequest(BaseModel):
@@ -82,16 +83,19 @@ def mix(request: MixRequest):
             playlist = tracks if request.mix_mode == "mashup" else best_order(tracks)
             transitions = [score_transition(a, b) for a, b in zip(playlist, playlist[1:])]
             score = min(t["score"] for t in transitions)
+            if request.anyway:
+                for a, b in zip(playlist, playlist[1:]):
+                    b["shift"] = key_shift(transpose(a["key"], a.get("shift", 0)), b["key"])
             result = {
                 "match_score": score,
                 "tracks": [
-                    {"title": t["title"], "artist": t["artist"], "bpm": t["bpm"], "key": t["key"],
+                    {"title": t["title"], "artist": t["artist"], "bpm": t["bpm"] if t["steady"] else None, "key": t["key"],
                      "camelot": CAMELOT_WHEEL[t["key"]]}
                     for t in playlist
                 ],
                 "transitions": transitions,
             }
-            if score < MIN_SCORE:
+            if score < MIN_SCORE and not request.anyway:
                 return {**result, "status": "rejected", "explanation": explain_rejection(playlist, transitions)}
 
             delete_old_mixes()

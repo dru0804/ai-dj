@@ -59,11 +59,33 @@ def test_kick_decides_where_the_beat_is(tmp_path):
     assert abs((first_beat - 0.37 + beat / 2) % beat - beat / 2) < 0.03
 
 
-@pytest.mark.parametrize("volume", [0, 0.2])
-def test_silence_and_noise_give_a_clear_error(tmp_path, volume):
-    sf.write(tmp_path / "x.wav", volume * np.random.default_rng(0).standard_normal(SR * 20), SR)
-    with pytest.raises(ValueError, match="steady beat"):
+def test_silence_gives_a_clear_error(tmp_path):
+    sf.write(tmp_path / "x.wav", np.zeros(SR * 20), SR)
+    with pytest.raises(ValueError, match="silent"):
         analyze_audio(str(tmp_path / "x.wav"))
+
+
+@pytest.fixture
+def no_beat(tmp_path):
+    """A slowly swelling chord, like a quiet intro."""
+    t = np.arange(SR * 28) / SR
+    chord = sum(np.sin(2 * np.pi * f * t) for f in (220, 277.2, 329.6)) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.07 * t))
+    chord += 0.05 * np.random.default_rng(0).standard_normal(len(t))
+    sf.write(tmp_path / "pad.wav", 0.2 * chord, SR)
+    return analyze_audio(str(tmp_path / "pad.wav"))
+
+
+@pytest.mark.parametrize("mode", ["transition", "mashup"])
+def test_a_song_without_a_beat_keeps_its_speed(song, no_beat, tmp_path, mode):
+    assert not no_beat["steady"]
+    assert create_mix([song(124), no_beat], str(tmp_path / "mix.mp3"), mode) is None
+    seconds = len(load_audio(str(tmp_path / "mix.mp3"))) / SR
+    if mode == "transition":
+        assert seconds == pytest.approx(28 + 28 - 6, abs=0.1)
+
+
+def test_beats_still_line_up_around_a_song_without_one(song, no_beat, tmp_path):
+    assert create_mix([song(124), song(126), no_beat], str(tmp_path / "mix.mp3")) == pytest.approx(125, abs=0.2)
 
 
 def test_reads_m4a_like_itunes_previews(tmp_path):
@@ -79,6 +101,14 @@ def test_changing_speed_keeps_the_pitch(tmp_path, speed):
     y = load_audio(str(tmp_path / "tone.wav"), speed)[:, 0]
     assert len(y) / SR == pytest.approx(8 / speed, abs=0.1)
     assert np.argmax(np.abs(np.fft.rfft(y))) * SR / len(y) == pytest.approx(440, abs=1)
+
+
+def test_moving_the_key_keeps_the_speed(tmp_path):
+    t = np.arange(SR * 8) / SR
+    sf.write(tmp_path / "tone.wav", 0.5 * np.sin(2 * np.pi * 440 * t), SR)
+    y = load_audio(str(tmp_path / "tone.wav"), semitones=1)[:, 0]
+    assert len(y) / SR == pytest.approx(8, abs=0.1)
+    assert np.argmax(np.abs(np.fft.rfft(y))) * SR / len(y) == pytest.approx(466.2, abs=1)
 
 
 @pytest.mark.parametrize("bpm1,bpm2", [(124, 126), (139.6, 147.7), (70, 140)])

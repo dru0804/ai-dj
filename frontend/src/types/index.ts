@@ -17,13 +17,14 @@ export interface Transition {
   score: number;
   tempo_gap: number;
   keys_fit: boolean;
+  steady: boolean;
   problems: string[];
 }
 
 export interface MixedTrack {
   title: string;
   artist: string;
-  bpm: number;
+  bpm: number | null; // null when there is no clear beat
   key: string;
   camelot: string;
 }
@@ -34,7 +35,7 @@ export interface MixResult {
   match_score: number;
   tracks: MixedTrack[];
   transitions: Transition[];
-  bpm?: number;
+  bpm?: number | null;
   mix_path?: string;
 }
 

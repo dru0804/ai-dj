@@ -4,7 +4,7 @@ import os
 
 from groq import Groq
 
-from app.models.dj_optimizer import CAMELOT_WHEEL, compatible_keys
+from app.models.dj_optimizer import CAMELOT_WHEEL, compatible_keys, transpose
 
 log = logging.getLogger(__name__)
 
@@ -31,22 +31,36 @@ def ask_model(messages: list[dict], **options) -> str | None:
 
 
 def describe(track: dict) -> str:
-    return f"{track['title']} ({track['bpm']:.1f} BPM, {track['key']}, {CAMELOT_WHEEL[track['key']]})"
+    tempo = f"{track['bpm']:.1f} BPM" if track["steady"] else "no clear beat"
+    return f"{track['title']} ({tempo}, {track['key']}, {CAMELOT_WHEEL[track['key']]})"
 
 
 def transition_facts(playlist: list[dict], transitions: list[dict]) -> list[str]:
     """One sentence per transition, worked out from the numbers. The model is only given these facts."""
     facts = []
     for a, b, step in zip(playlist, playlist[1:], transitions):
-        problems = " and ".join(step["problems"]) or "the tempo and keys fit"
+        problems = " and ".join(step["problems"]) or ("the tempo and keys fit" if step["steady"] else "the keys fit")
         facts.append(f"{describe(a)} into {describe(b)}: {step['score']:.0f}/100, {problems}.")
     return facts
 
 
-def explain_mix(playlist: list[dict], transitions: list[dict], bpm: float) -> str:
-    facts = "\n".join(transition_facts(playlist, transitions)) + f"\nMixed at {bpm} BPM, each song in its own key."
+def explain_mix(playlist: list[dict], transitions: list[dict], bpm: float | None) -> str:
+    lines = transition_facts(playlist, transitions)
+    for track in playlist:
+        if shift := track.get("shift"):
+            lines.append(
+                f"{track['title']} was moved {'up' if shift > 0 else 'down'} {abs(shift)} semitone{'s' * (abs(shift) > 1)}, "
+                f"to {transpose(track['key'], shift)}, so the keys fit."
+            )
+    if bpm is None:
+        lines.append("The beats can't be matched, so every song keeps its own speed.")
+    elif all(step["steady"] for step in transitions):
+        lines.append(f"Mixed at {bpm} BPM.")
+    else:
+        lines.append(f"Mixed at {bpm} BPM, with a plain fade where there's no clear beat.")
+    facts = "\n".join(lines)
     comment = ask_model([{"role": "user", "content": (
-        "You are a DJ telling a friend why this mix works. Write two short sentences of plain text. "
+        "You are a DJ telling a friend what this mix is like. Write two short sentences of plain text. "
         "They can already see the facts below, so don't mention any numbers.\n\n" + facts
     )}])
     return f"{facts}\n\n{comment}" if comment else facts
@@ -56,9 +70,10 @@ def explain_rejection(playlist: list[dict], transitions: list[dict]) -> str:
     worst = min(range(len(transitions)), key=lambda i: transitions[i]["score"])
     first = playlist[worst]
     keys = ", ".join(compatible_keys(CAMELOT_WHEEL[first["key"]]))
+    tempo = f"around {first['bpm']:.0f} BPM " if first["steady"] else ""
     facts = (
         transition_facts(playlist, transitions)[worst]
-        + f"\nA better match for {first['title']} is around {first['bpm']:.0f} BPM in {keys}."
+        + f"\nA better match for {first['title']} is {tempo}in {keys}."
     )
     suggestion = ask_model([{"role": "user", "content": (
         "Suggest one well known song that could mix with the first song below. In under 50 words of plain "

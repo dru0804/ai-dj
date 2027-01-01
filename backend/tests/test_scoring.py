@@ -1,13 +1,13 @@
 import pytest
 
-from app.models.dj_optimizer import CAMELOT_WHEEL, MIN_SCORE, best_order, compatible_keys, score_transition
+from app.models.dj_optimizer import CAMELOT_WHEEL, MIN_SCORE, best_order, compatible_keys, key_shift, score_transition, transpose
 
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 KEYS = [f"{note} {mode}" for note in NOTES for mode in ("Major", "Minor")]
 
 
-def track(bpm, key="A Minor", energy=0.2):
-    return {"bpm": bpm, "key": key, "energy": energy}
+def track(bpm, key="A Minor", energy=0.2, steady=True):
+    return {"bpm": bpm, "key": key, "energy": energy, "steady": steady}
 
 
 def test_wheel_follows_the_circle_of_fifths():
@@ -37,6 +37,19 @@ def test_far_tempos_are_rejected_and_explained():
 
 def test_half_time_counts_as_the_same_tempo():
     assert score_transition(track(70), track(140))["score"] == 100
+
+
+def test_tempo_is_ignored_without_a_clear_beat():
+    assert score_transition(track(100), track(150, steady=False))["score"] == 100
+
+
+def test_any_two_keys_fit_after_a_small_shift():
+    for key1 in KEYS:
+        for key2 in KEYS:
+            shift = key_shift(key1, key2)
+            number1, number2 = (int(CAMELOT_WHEEL[k][:-1]) for k in (key1, transpose(key2, shift)))
+            assert abs(shift) <= 2 and (number2 - number1) % 12 in (0, 1, 11)
+    assert key_shift("F Major", "A Major") == 1
 
 
 def test_order_avoids_the_bad_transition():

@@ -18,6 +18,8 @@ I made this for fun, because I love transitions between songs.
 6. **Mix.** Every song is brought to one tempo without changing its key.
    - **Transition:** each song fades into the next over 8 beats, starting on a beat, with a riser into the drop.
    - **Mashup:** two songs play at once, with their loudest moments on the same beat.
+   - **No clear beat:** soft songs without a steady beat keep their own speed and get a longer, plain fade.
+   - **Mix it anyway:** a rejected pair can still be mixed. Songs are moved by up to 2 semitones so the keys fit.
 7. **Explain.** The tempos, keys and scores come from the code. A language model on Groq only adds a short comment or a song suggestion, and it runs the chat (DJ Bro), which can change your deck for you.
 
 Some scores, for songs of the same energy:

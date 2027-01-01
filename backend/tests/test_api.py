@@ -20,9 +20,9 @@ def client(monkeypatch, tmp_path):
     return TestClient(main.app)
 
 
-def post(client, *names, mode="transition"):
+def post(client, *names, mode="transition", anyway=False):
     tracks = [{"url": n, "title": n, "artist": "test"} for n in names]
-    return client.post("/api/mix", json={"tracks": tracks, "mix_mode": mode})
+    return client.post("/api/mix", json={"tracks": tracks, "mix_mode": mode, "anyway": anyway})
 
 
 def test_mix_works_without_a_groq_key(client, tmp_path):
@@ -36,6 +36,12 @@ def test_clash_is_rejected_with_the_reason(client, tmp_path):
     result = post(client, "am", "fsharp").json()
     assert result["status"] == "rejected" and "keys clash (8A and 2B)" in result["explanation"]
     assert not list(tmp_path.glob("mix_*.mp3"))
+
+
+def test_a_clash_can_be_mixed_anyway(client, tmp_path):
+    result = post(client, "am", "fsharp", anyway=True).json()
+    assert result["status"] == "success" and "semitone" in result["explanation"]
+    assert len(list(tmp_path.glob("mix_*.mp3"))) == 1
 
 
 @pytest.mark.parametrize("names,mode", [(["am"], "transition"), (["am"] * 7, "transition"), (["am"] * 3, "mashup")])

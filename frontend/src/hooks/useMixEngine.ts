@@ -8,12 +8,12 @@ export function useMixEngine() {
   const [error, setError] = useState<string | null>(null);
 
   // The deck and mode are passed in, so DJ Bro can mix the deck it just changed.
-  const mix = async (deck: Track[], mode: MixMode) => {
+  const mix = async (deck: Track[], mode: MixMode, anyway = false) => {
     setError(null);
     setMixResult(null);
     setIsMixing(true);
     try {
-      setMixResult(await generateMix(deck, mode));
+      setMixResult(await generateMix(deck, mode, anyway));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {

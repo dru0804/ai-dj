@@ -3,6 +3,8 @@ from itertools import permutations
 
 MIN_SCORE = 60
 
+NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
 CAMELOT_WHEEL = {
     "B Major": "1B", "G# Minor": "1A",
     "F# Major": "2B", "D# Minor": "2A",
@@ -30,6 +32,23 @@ def compatible_keys(camelot: str) -> list[str]:
     ]
 
 
+def transpose(key: str, semitones: int) -> str:
+    note, mode = key.split()
+    return f"{NOTES[(NOTES.index(note) + semitones) % 12]} {mode}"
+
+
+def key_shift(key1: str, key2: str) -> int:
+    """
+    The smallest move, in semitones, that puts key2 next to key1 on the wheel.
+
+    Neighbours on the wheel share all but one of their notes. 2 semitones is always enough.
+    """
+    def number(key):
+        return int(CAMELOT_WHEEL[key][:-1])
+
+    return next(n for n in (0, 1, -1, 2, -2) if (number(transpose(key2, n)) - number(key1)) % 12 in (0, 1, 11))
+
+
 def fold_tempo(bpm: float, reference: float) -> float:
     """Half time and double time count as the same tempo: 70 BPM sits on top of 140."""
     return min((bpm / 2, bpm, bpm * 2), key=lambda b: abs(math.log2(b / reference)))
@@ -40,7 +59,9 @@ def score_transition(track1: dict, track2: dict) -> dict:
     score = 100.0
     problems = []
 
-    bpm2 = fold_tempo(track2["bpm"], track1["bpm"])
+    # Tempo only matters if both songs have a beat to follow. Without one, they just fade.
+    steady = track1["steady"] and track2["steady"]
+    bpm2 = fold_tempo(track2["bpm"], track1["bpm"]) if steady else track1["bpm"]
     tempo_gap = (max(track1["bpm"], bpm2) / min(track1["bpm"], bpm2) - 1) * 100
     if tempo_gap > 8:
         score -= tempo_gap * 3
@@ -64,6 +85,7 @@ def score_transition(track1: dict, track2: dict) -> dict:
         "score": round(max(0.0, min(100.0, score)), 1),
         "tempo_gap": round(tempo_gap, 1),
         "keys_fit": keys_fit,
+        "steady": steady,
         "problems": problems,
     }
 

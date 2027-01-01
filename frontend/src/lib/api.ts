@@ -53,7 +53,7 @@ export function sendChatMessage(message: string, deck: Track[], history: ChatMes
   return post<{ response: string; actions: ChatAction[] }>("/api/chat", { message, deck, history });
 }
 
-export function generateMix(deck: Track[], mode: MixMode) {
+export function generateMix(deck: Track[], mode: MixMode, anyway: boolean) {
   const tracks = deck.map(({ url, title, artist }) => ({ url, title, artist }));
-  return post<MixResult>("/api/mix", { tracks, mix_mode: mode });
+  return post<MixResult>("/api/mix", { tracks, mix_mode: mode, anyway });
 }

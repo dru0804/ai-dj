@@ -8,9 +8,12 @@ import { MixResult } from "@/types";
 interface AnalysisPanelProps {
   isMixing: boolean;
   mixResult: MixResult | null;
+  onMixAnyway: () => void;
 }
 
-export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProps) {
+export default function AnalysisPanel({ isMixing, mixResult, onMixAnyway }: AnalysisPanelProps) {
+  const allOnBeat = mixResult?.transitions.every((t) => t.steady);
+
   return (
     <div className="glass-panel p-8 rounded-2xl h-full flex flex-col relative overflow-hidden min-h-[600px]">
       <div className="absolute inset-0 bg-gradient-to-br from-secondary/5 to-transparent pointer-events-none" />
@@ -74,7 +77,7 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
                 <li key={i} className="flex justify-between gap-4">
                   <span className="truncate text-gray-200">{i + 1}. {track.title}</span>
                   <span className="shrink-0 font-mono text-xs text-gray-400 leading-5">
-                    {track.bpm.toFixed(1)} BPM, {track.camelot}
+                    {track.bpm ? `${track.bpm.toFixed(1)} BPM` : "no clear beat"}, {track.camelot}
                     {i > 0 && `, ${mixResult.transitions[i - 1].score.toFixed(0)}%`}
                   </span>
                 </li>
@@ -100,6 +103,12 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
               <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-center">
                 <p className="font-bold mb-1">Mix Rejected</p>
                 <p className="text-sm">Song suggestions come from an AI model, so check their tempo and key.</p>
+                <button
+                  onClick={onMixAnyway}
+                  className="mt-3 px-4 py-2 rounded-lg bg-white/10 text-white text-sm font-bold hover:bg-white/20 transition-colors"
+                >
+                  Mix it anyway
+                </button>
               </div>
             </div>
           ) : (
@@ -113,7 +122,9 @@ export default function AnalysisPanel({ isMixing, mixResult }: AnalysisPanelProp
                     </div>
                     <div>
                       <p className="font-semibold text-sm">Automated DJ Mix</p>
-                      <p className="text-xs text-gray-400">{mixResult.bpm} BPM, beats lined up, original keys kept</p>
+                      <p className="text-xs text-gray-400">{!mixResult.bpm ? "No beats to match, so each song keeps its own speed"
+                          : allOnBeat ? `${mixResult.bpm} BPM, beats lined up`
+                          : `${mixResult.bpm} BPM, beats lined up where there are any`}</p>
                     </div>
                   </div>
                 </div>

@@ -69,7 +69,11 @@ export default function Home() {
 
           {/* Right Column: Output & Chat */}
           <section className="lg:col-span-5 flex flex-col gap-6">
-            <AnalysisPanel isMixing={isMixing} mixResult={mixResult} />
+            <AnalysisPanel
+              isMixing={isMixing}
+              mixResult={mixResult}
+              onMixAnyway={() => mix(deck, mixMode, true)}
+            />
             <ChatPanel
               chatMessages={chatMessages}
               chatInput={chatInput}
